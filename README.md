@@ -1,6 +1,6 @@
 # Nakshatra Cut — Virtual Gaming Platform
 
-**Nakshatra Cut** is an arcade meteoroid-slicing virtual gaming platform built with **Node.js, Express, Socket.IO, MongoDB, and HTML5 Canvas**.
+**Nakshatra Cut** is an arcade meteoroid-slicing virtual gaming platform built with **React + Vite, Node.js, Express, Socket.IO, MongoDB, and HTML5 Canvas**.
 
 > **Virtual Entertainment Notice:** All coins in Cosmic Slice are strictly non-redeemable **Virtual Coins** with zero monetary value. No real-money deposits, withdrawals, or cash prizes exist.
 
@@ -51,14 +51,20 @@ JWT_SECRET=optional-random-hex-secret
 
 ### 4. Development & Test Commands
 ```bash
-# Start server
+# Build React frontend into dist/
+npm run build
+
+# Start Express + Socket.IO server (serves built React app)
 npm start
+
+# Optional: run Vite hot-reload dev server alongside npm start
+npm run dev:client
 
 # Run automated end-to-end test suite (requires MONGODB_URI in .env)
 npm test
 ```
 
 ### 5. Production Deployment (Render / Railway)
-1. Push `cosmic-slice/` to GitHub (`.env` and `node_modules/` are ignored via `.gitignore`).
-2. Create a Node Web Service (`Build Command: npm install`, `Start Command: npm start`).
+1. Push `cosmic-slice/` to GitHub (`.env`, `node_modules/`, `client/node_modules/`, and `dist/` are ignored via `.gitignore`).
+2. Create a Node Web Service (`Build Command: npm install && npm run build`, `Start Command: npm start`; `postinstall` also builds `client/` automatically).
 3. Set `MONGODB_URI`, `MONGODB_DB`, and `COSMIC_ADMIN_PIN` in the host's Environment Variables (do not override `PORT`).

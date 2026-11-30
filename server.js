@@ -520,6 +520,8 @@ function createServerApp() {
     res.json({ ok: true, user: updated });
   }));
 
+  const DIST_DIR = path.join(ROOT_DIR, "dist");
+
   // Block sensitive server/internal files from static serving
   app.use((req, res, next) => {
     const cleanPath = decodeURIComponent(req.path).replace(/^\/+/, "");
@@ -528,6 +530,7 @@ function createServerApp() {
       BLOCKED_STATIC_FILES.has(cleanPath) ||
       firstSeg === "data" ||
       firstSeg === "tests" ||
+      firstSeg === "client" ||
       firstSeg === "node_modules" ||
       firstSeg.startsWith(".env")
     ) {
@@ -537,7 +540,7 @@ function createServerApp() {
   });
 
   app.use(
-    express.static(ROOT_DIR, {
+    express.static(DIST_DIR, {
       etag: false,
       lastModified: false,
       maxAge: 0,
@@ -546,6 +549,12 @@ function createServerApp() {
       }
     })
   );
+
+  // SPA fallback for React routes (/, /admin, /admin.html)
+  app.get(["/", "/admin", "/admin.html"], (_req, res) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.sendFile(path.join(DIST_DIR, "index.html"));
+  });
 
   // Global JSON error handler for API routes
   app.use("/api", (err, _req, res, _next) => {

@@ -2,11 +2,14 @@
   "name": "cosmic-slice",
   "version": "1.0.0",
   "private": true,
-  "description": "Cosmic Slice virtual gaming platform backed by MongoDB and Socket.IO",
+  "description": "Nakshatra Cut (Cosmic Slice) React + Node.js + Socket.IO + MongoDB virtual gaming platform",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client install && npm --prefix client run build",
+    "postinstall": "npm --prefix client install && npm --prefix client run build",
     "test": "node tests/run-tests.js"
   },
   "engines": {
