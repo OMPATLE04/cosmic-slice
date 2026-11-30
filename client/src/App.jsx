@@ -307,6 +307,8 @@ export default function App() {
       if (won) {
         setCelebrationTrigger((c) => c + 1);
         sharedAudio.playStarBonus();
+      } else if (!tie) {
+        sharedAudio.playGameOver();
       }
       setGameState("gameover");
       setResultData({
@@ -508,6 +510,8 @@ export default function App() {
         if (won) {
           setCelebrationTrigger((c) => c + 1);
           sharedAudio.playStarBonus();
+        } else {
+          sharedAudio.playGameOver();
         }
 
         setResultData({

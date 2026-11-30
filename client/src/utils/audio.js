@@ -1,13 +1,19 @@
-/* Custom meteoroid slice audio player for Nakshatra Cut */
-const SLICE_AUDIO_URL = "/audio/slice_ayye.mpeg";
+/* Custom audio player for Nakshatra Cut (meteoroid slice + plasma mine / game-over) */
+const TRACK_URLS = {
+  slice: "/audio/slice_ayye.mpeg",
+  gameover: "/audio/gameover_mine.mpeg"
+};
+
+const GAMEOVER_DEDUPE_MS = 2500;
 
 export class CosmicAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.sliceBuffer = null;
-    this.loadingPromise = null;
-    this.fallbackAudio = null;
+    this.buffers = {};
+    this.loadingPromises = {};
+    this.fallbackAudios = {};
+    this.lastGameOverAt = 0;
   }
 
   ensureContext() {
@@ -21,31 +27,60 @@ export class CosmicAudio {
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
-    this.preloadSliceAudio();
+    Object.keys(TRACK_URLS).forEach((key) => this.preloadTrack(key));
     return this.ctx;
   }
 
-  preloadSliceAudio() {
-    if (this.sliceBuffer || this.loadingPromise) return;
-    if (!this.fallbackAudio && typeof Audio !== "undefined") {
-      this.fallbackAudio = new Audio(SLICE_AUDIO_URL);
-      this.fallbackAudio.preload = "auto";
+  preloadTrack(key) {
+    const url = TRACK_URLS[key];
+    if (!url || this.buffers[key] || this.loadingPromises[key]) return;
+
+    if (!this.fallbackAudios[key] && typeof Audio !== "undefined") {
+      const el = new Audio(url);
+      el.preload = "auto";
+      this.fallbackAudios[key] = el;
     }
     if (!this.ctx) return;
 
-    this.loadingPromise = fetch(SLICE_AUDIO_URL)
+    this.loadingPromises[key] = fetch(url)
       .then((res) => {
-        if (!res.ok) throw new Error("Failed to load slice audio");
+        if (!res.ok) throw new Error(`Failed to load audio track: ${key}`);
         return res.arrayBuffer();
       })
       .then((buf) => this.ctx.decodeAudioData(buf))
       .then((decoded) => {
-        this.sliceBuffer = decoded;
+        this.buffers[key] = decoded;
       })
       .catch(() => {})
       .finally(() => {
-        this.loadingPromise = null;
+        delete this.loadingPromises[key];
       });
+  }
+
+  _playTrack(key) {
+    if (this.muted) return;
+    const url = TRACK_URLS[key];
+    if (!url) return;
+
+    const ctx = this.ensureContext();
+    const decoded = this.buffers[key];
+    if (ctx && decoded) {
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = decoded;
+        src.connect(ctx.destination);
+        src.start(0);
+        return;
+      } catch (_) {}
+    }
+
+    if (typeof Audio !== "undefined") {
+      try {
+        const cached = this.fallbackAudios[key];
+        const el = cached ? cached.cloneNode() : new Audio(url);
+        el.play().catch(() => {});
+      } catch (_) {}
+    }
   }
 
   setMuted(muted) {
@@ -57,30 +92,23 @@ export class CosmicAudio {
   }
 
   playSlice() {
-    if (this.muted) return;
-    const ctx = this.ensureContext();
-    if (ctx && this.sliceBuffer) {
-      try {
-        const src = ctx.createBufferSource();
-        src.buffer = this.sliceBuffer;
-        src.connect(ctx.destination);
-        src.start(0);
-        return;
-      } catch (_) {}
-    }
-
-    if (typeof Audio !== "undefined") {
-      try {
-        const el = this.fallbackAudio ? this.fallbackAudio.cloneNode() : new Audio(SLICE_AUDIO_URL);
-        el.play().catch(() => {});
-      } catch (_) {}
-    }
+    this._playTrack("slice");
   }
 
-  // Legacy sound hooks intentionally silenced (all existing game audio removed)
+  playGameOver(force = false) {
+    const now = Date.now();
+    if (!force && now - this.lastGameOverAt < GAMEOVER_DEDUPE_MS) return;
+    this.lastGameOverAt = now;
+    this._playTrack("gameover");
+  }
+
+  playStartBurst() {
+    this.lastGameOverAt = 0;
+  }
+
+  // Remaining legacy hooks kept silent
   playWhoosh() {}
   playStarBonus() {}
-  playStartBurst() {}
   playExplosion() {}
   playClick() {}
 }
