@@ -81,6 +81,20 @@ export default function App() {
   const duelWaitTimerRef = useRef(null);
   const activeMatchRef = useRef(null);
   activeMatchRef.current = activeMatch;
+  const gameOverAudioPlayedRef = useRef(false);
+
+  // Trigger custom game-over audio once per round (skipping if plasma mine already triggered it)
+  useEffect(() => {
+    if (gameState === "gameover") {
+      if (!gameOverAudioPlayedRef.current) {
+        gameOverAudioPlayedRef.current = true;
+        sharedAudio.playGameOver();
+      }
+    } else if (gameState === "title" || gameState === "countdown" || gameState === "playing") {
+      gameOverAudioPlayedRef.current = false;
+      sharedAudio.stopGameOver();
+    }
+  }, [gameState]);
 
   // Browser history navigation between Game & Admin
   useEffect(() => {
@@ -307,8 +321,6 @@ export default function App() {
       if (won) {
         setCelebrationTrigger((c) => c + 1);
         sharedAudio.playStarBonus();
-      } else if (!tie) {
-        sharedAudio.playGameOver();
       }
       setGameState("gameover");
       setResultData({
@@ -422,11 +434,14 @@ export default function App() {
     }
   }
 
-  const handleHudUpdate = useCallback(({ score, mistakes, roundRemaining, enteringImpact }) => {
+  const handleHudUpdate = useCallback(({ score, mistakes, roundRemaining, enteringImpact, hitSkull }) => {
     setHudScore(score);
     setHudMistakes(mistakes);
     setHudRemaining(roundRemaining);
     if (enteringImpact) {
+      if (hitSkull) {
+        gameOverAudioPlayedRef.current = true;
+      }
       setGameState("impact");
     }
   }, []);
@@ -510,8 +525,6 @@ export default function App() {
         if (won) {
           setCelebrationTrigger((c) => c + 1);
           sharedAudio.playStarBonus();
-        } else {
-          sharedAudio.playGameOver();
         }
 
         setResultData({
@@ -668,6 +681,9 @@ export default function App() {
                 </span>
               </button>
               <div className="title-nav-btns">
+                <button className="mini-btn" type="button" onClick={() => openHub("daily")}>
+                  Daily
+                </button>
                 <button className="mini-btn" type="button" onClick={() => openHub("leaderboard")}>
                   Ranks
                 </button>

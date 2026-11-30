@@ -410,7 +410,7 @@ export default function GameCanvas({
       sim.impactTimer = 0.85;
       sim.shakeTime = 0.55;
       sim.shakeMag = isSkull ? 14 : 18;
-      sharedAudio.playGameOver();
+      sharedAudio.playExplosion(isSkull);
 
       const burstColor = isSkull ? "#ff7c2b" : "#ffd27d";
       for (let i = 0; i < 40; i++) {
@@ -432,7 +432,8 @@ export default function GameCanvas({
         score: sim.score,
         mistakes: sim.mistakes,
         roundRemaining: sim.roundRemaining,
-        enteringImpact: true
+        enteringImpact: true,
+        hitSkull: Boolean(isSkull)
       });
     }
 
@@ -979,7 +980,7 @@ export default function GameCanvas({
 
         if (sim.roundRemaining <= 0) {
           sim.roundEnded = true;
-          sharedAudio.playGameOver();
+          sharedAudio.playStartBurst();
           sim.entities = [];
           propsRef.current.onRoundFinish({
             survived: true,
