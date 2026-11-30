@@ -668,9 +668,6 @@ export default function App() {
                 </span>
               </button>
               <div className="title-nav-btns">
-                <button className="mini-btn" type="button" onClick={() => openHub("daily")}>
-                  Daily
-                </button>
                 <button className="mini-btn" type="button" onClick={() => openHub("leaderboard")}>
                   Ranks
                 </button>

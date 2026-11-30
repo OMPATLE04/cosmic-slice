@@ -24,15 +24,6 @@ const DEFAULT_ADMIN_SETTINGS = {
     entryOptions: DEFAULT_ENTRY_OPTIONS,
     matchmakingTimeoutSec: 45
   },
-  dailyRewards: {
-    dailyLogin: 50,
-    missionPlay3: 30,
-    missionWin2: 50,
-    streakBonusPerDay: 10,
-    achFirstWin: 100,
-    achScore80: 75,
-    achStreak3: 100
-  },
   difficulty: {
     speedScale: 1.0,
     skullChanceBoost: 0
@@ -163,7 +154,6 @@ async function getAdminSettings() {
     hmacSecret: doc.hmacSecret,
     quickPlay: { ...DEFAULT_ADMIN_SETTINGS.quickPlay, ...(doc.quickPlay || {}) },
     duelArena: { ...DEFAULT_ADMIN_SETTINGS.duelArena, ...(doc.duelArena || {}) },
-    dailyRewards: { ...DEFAULT_ADMIN_SETTINGS.dailyRewards, ...(doc.dailyRewards || {}) },
     difficulty: { ...DEFAULT_ADMIN_SETTINGS.difficulty, ...(doc.difficulty || {}) },
     platformAccounting: { ...DEFAULT_ADMIN_SETTINGS.platformAccounting, ...(doc.platformAccounting || {}) }
   };
@@ -178,7 +168,6 @@ async function updateAdminSettings(nextSettings, actorUserId) {
       $set: {
         quickPlay: nextSettings.quickPlay,
         duelArena: nextSettings.duelArena,
-        dailyRewards: nextSettings.dailyRewards,
         difficulty: nextSettings.difficulty,
         updatedAt: new Date().toISOString()
       }
@@ -188,13 +177,11 @@ async function updateAdminSettings(nextSettings, actorUserId) {
     previous: {
       quickPlay: previous.quickPlay,
       duelArena: previous.duelArena,
-      dailyRewards: previous.dailyRewards,
       difficulty: previous.difficulty
     },
     next: {
       quickPlay: nextSettings.quickPlay,
       duelArena: nextSettings.duelArena,
-      dailyRewards: nextSettings.dailyRewards,
       difficulty: nextSettings.difficulty
     }
   });
@@ -353,10 +340,9 @@ async function debitWallet({ userId, amount, type, referenceId = null, idempoten
 }
 
 async function createUser({ username, email, passwordHash, avatarColor = "#9542ff", role = "player" }) {
-  const { users, wallets, dailyRewards, leaderboard } = collections();
+  const { users, wallets, leaderboard } = collections();
   const userId = `CS-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
   const nowIso = new Date().toISOString();
-  const today = todayUtcKey();
 
   const userDoc = {
     userId,
@@ -397,19 +383,6 @@ async function createUser({ username, email, passwordHash, avatarColor = "#9542f
     balance: 0,
     totalEarned: 0,
     totalSpent: 0,
-    updatedAt: nowIso
-  });
-
-  await dailyRewards.insertOne({
-    userId,
-    lastLoginDate: null,
-    streakDays: 0,
-    claims: {},
-    dailyProgress: {
-      date: today,
-      matchesPlayed: 0,
-      wins: 0
-    },
     updatedAt: nowIso
   });
 
@@ -569,11 +542,10 @@ async function recordMatchOutcomeForUser({
   verified = true,
   lossReason = ""
 }) {
-  const { users, gameHistory, leaderboard, dailyRewards } = collections();
+  const { users, gameHistory, leaderboard } = collections();
   const now = new Date();
   const nowIso = now.toISOString();
   const nowMs = now.getTime();
-  const today = todayUtcKey(now);
   const wKey = weekStartIso(now);
 
   const netProfit = Number(virtualReward || 0) - Number(entryAmount || 0);
@@ -663,27 +635,6 @@ async function recordMatchOutcomeForUser({
       { upsert: true }
     );
   }
-
-  // Update daily mission counters
-  const dailyDoc = await dailyRewards.findOne({ userId });
-  const sameDay = dailyDoc && dailyDoc.dailyProgress && dailyDoc.dailyProgress.date === today;
-  const nextMatchesToday = (sameDay ? Number(dailyDoc.dailyProgress.matchesPlayed || 0) : 0) + 1;
-  const nextWinsToday = (sameDay ? Number(dailyDoc.dailyProgress.wins || 0) : 0) + (isWin ? 1 : 0);
-
-  await dailyRewards.updateOne(
-    { userId },
-    {
-      $set: {
-        dailyProgress: {
-          date: today,
-          matchesPlayed: nextMatchesToday,
-          wins: nextWinsToday
-        },
-        updatedAt: nowIso
-      }
-    },
-    { upsert: true }
-  );
 
   return historyDoc;
 }
@@ -776,211 +727,6 @@ async function getLeaderboard({ period = "all", limit = 10 } = {}) {
   }));
 }
 
-async function getDailyRewardsState(userId) {
-  const { dailyRewards, users } = collections();
-  const [settings, user, docRaw] = await Promise.all([
-    getAdminSettings(),
-    users.findOne({ userId }, { projection: { _id: 0 } }),
-    dailyRewards.findOne({ userId }, { projection: { _id: 0 } })
-  ]);
-
-  const today = todayUtcKey();
-  const doc = docRaw || {
-    userId,
-    lastLoginDate: null,
-    streakDays: 0,
-    claims: {},
-    dailyProgress: { date: today, matchesPlayed: 0, wins: 0 }
-  };
-
-  const progress =
-    doc.dailyProgress && doc.dailyProgress.date === today
-      ? doc.dailyProgress
-      : { date: today, matchesPlayed: 0, wins: 0 };
-
-  const claims = doc.claims || {};
-  const drCfg = settings.dailyRewards;
-  const stats = (user && user.stats) || {};
-  const streakPreview = doc.lastLoginDate === yesterdayUtcKey()
-    ? Number(doc.streakDays || 0) + 1
-    : doc.lastLoginDate === today
-      ? Number(doc.streakDays || 1)
-      : 1;
-  const loginBonusAmount =
-    Number(drCfg.dailyLogin || 50) +
-    Math.min(6, Math.max(0, streakPreview - 1)) * Number(drCfg.streakBonusPerDay || 10);
-
-  return {
-    today,
-    streakDays: Number(doc.streakDays || 0),
-    lastLoginDate: doc.lastLoginDate,
-    dailyProgress: progress,
-    rewards: [
-      {
-        key: "daily_login",
-        claimId: `daily_login:${today}`,
-        category: "daily",
-        title: "Daily Login Bonus",
-        description: `Includes +${drCfg.streakBonusPerDay || 10} streak bonus/day`,
-        amount: loginBonusAmount,
-        progress: doc.lastLoginDate === today ? 1 : 0,
-        target: 1,
-        eligible: true,
-        claimed: Boolean(claims[`daily_login:${today}`])
-      },
-      {
-        key: "mission_play3",
-        claimId: `mission_play3:${today}`,
-        category: "mission",
-        title: "Play 3 Matches Today",
-        description: "Complete 3 Quick Play or Duel matches today",
-        amount: Number(drCfg.missionPlay3 || 30),
-        progress: Math.min(3, Number(progress.matchesPlayed || 0)),
-        target: 3,
-        eligible: Number(progress.matchesPlayed || 0) >= 3,
-        claimed: Boolean(claims[`mission_play3:${today}`])
-      },
-      {
-        key: "mission_win2",
-        claimId: `mission_win2:${today}`,
-        category: "mission",
-        title: "Win 2 Matches Today",
-        description: "Win 2 matches today in any mode",
-        amount: Number(drCfg.missionWin2 || 50),
-        progress: Math.min(2, Number(progress.wins || 0)),
-        target: 2,
-        eligible: Number(progress.wins || 0) >= 2,
-        claimed: Boolean(claims[`mission_win2:${today}`])
-      },
-      {
-        key: "ach_first_win",
-        claimId: "ach_first_win",
-        category: "achievement",
-        title: "First Victory",
-        description: "Win your very first Cosmic Slice match",
-        amount: Number(drCfg.achFirstWin || 100),
-        progress: Math.min(1, Number(stats.wins || 0)),
-        target: 1,
-        eligible: Number(stats.wins || 0) >= 1,
-        claimed: Boolean(claims.ach_first_win)
-      },
-      {
-        key: "ach_score_80",
-        claimId: "ach_score_80",
-        category: "achievement",
-        title: "Comet Master (80+ Score)",
-        description: "Reach a verified score of 80+ in a match",
-        amount: Number(drCfg.achScore80 || 75),
-        progress: Math.min(80, Number(stats.highestScore || 0)),
-        target: 80,
-        eligible: Number(stats.highestScore || 0) >= 80,
-        claimed: Boolean(claims.ach_score_80)
-      },
-      {
-        key: "ach_streak_3",
-        claimId: "ach_streak_3",
-        category: "achievement",
-        title: "3-Day Login Streak",
-        description: "Claim daily login 3 consecutive days",
-        amount: Number(drCfg.achStreak3 || 100),
-        progress: Math.min(3, Number(doc.streakDays || 0)),
-        target: 3,
-        eligible: Number(doc.streakDays || 0) >= 3,
-        claimed: Boolean(claims.ach_streak_3)
-      }
-    ]
-  };
-}
-
-async function claimDailyReward(userId, rewardKey) {
-  const { dailyRewards, users } = collections();
-  const state = await getDailyRewardsState(userId);
-  const item = state.rewards.find((r) => r.key === rewardKey);
-  if (!item) {
-    const err = new Error("Unknown reward key");
-    err.statusCode = 400;
-    throw err;
-  }
-  if (item.claimed) {
-    const err = new Error("Reward already claimed");
-    err.statusCode = 409;
-    throw err;
-  }
-  if (!item.eligible) {
-    const err = new Error("Reward requirements not yet met");
-    err.statusCode = 400;
-    throw err;
-  }
-
-  const today = state.today;
-  const claimField = `claims.${item.claimId}`;
-  const nowIso = new Date().toISOString();
-
-  // Atomic conditional claim lock on DailyRewards
-  const updateSet = {
-    [claimField]: true,
-    updatedAt: nowIso
-  };
-
-  if (rewardKey === "daily_login") {
-    const nextStreak =
-      state.lastLoginDate === yesterdayUtcKey()
-        ? state.streakDays + 1
-        : state.lastLoginDate === today
-          ? state.streakDays
-          : 1;
-    updateSet.lastLoginDate = today;
-    updateSet.streakDays = nextStreak;
-    await users.updateOne(
-      { userId },
-      {
-        $set: { "stats.currentStreak": nextStreak },
-        $max: { "stats.longestStreak": nextStreak }
-      }
-    );
-  }
-
-  const claimLock = await dailyRewards.findOneAndUpdate(
-    { userId, [claimField]: { $ne: true } },
-    { $set: updateSet },
-    { returnDocument: "after" }
-  );
-
-  if (!claimLock) {
-    const err = new Error("Reward already claimed");
-    err.statusCode = 409;
-    throw err;
-  }
-
-  const txType =
-    item.category === "daily"
-      ? "daily_login"
-      : item.category === "mission"
-        ? "daily_mission"
-        : "achievement";
-
-  const credit = await creditWallet({
-    userId,
-    amount: item.amount,
-    type: txType,
-    referenceId: item.claimId,
-    idempotencyKey: `daily_claim:${userId}:${item.claimId}`,
-    description: `${item.title} (${item.amount} virtual coins)`
-  });
-
-  if (credit.duplicate) {
-    const err = new Error("Duplicate reward claim blocked");
-    err.statusCode = 409;
-    throw err;
-  }
-
-  return {
-    claimedItem: { ...item, claimed: true },
-    wallet: credit.wallet,
-    state: await getDailyRewardsState(userId)
-  };
-}
-
 async function getAdminOverview() {
   const { users, matches, gameHistory, auditLogs, wallets } = collections();
   const cutoff24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -1068,7 +814,6 @@ async function getAdminOverview() {
     config: {
       quickPlay: settings.quickPlay,
       duelArena: settings.duelArena,
-      dailyRewards: settings.dailyRewards,
       difficulty: settings.difficulty
     },
     stats: {
@@ -1138,8 +883,6 @@ module.exports = {
   recordMatchOutcomeForUser,
   getUserHistory,
   getLeaderboard,
-  getDailyRewardsState,
-  claimDailyReward,
   getAdminOverview,
   setUserStatus
 };

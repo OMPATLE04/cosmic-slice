@@ -116,22 +116,19 @@ async function run() {
     assert.strictEqual(badLogin.status, 401, "Invalid password must return 401");
     console.log("PASS: Registration, login, and 1,000 starter coin wallet");
 
-    // 3. Daily bonus claim & duplicate claim prevention
-    const d1 = await reqJson(baseUrl, "/api/daily/claim", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${tok1}` },
-      body: JSON.stringify({ rewardKey: "daily_login" })
+    // 3. Daily rewards endpoints removed from game
+    const d1 = await reqJson(baseUrl, "/api/daily", {
+      headers: { Authorization: `Bearer ${tok1}` }
     });
-    assert.strictEqual(d1.status, 200, "First daily login claim should succeed");
-    assert.strictEqual(d1.data.wallet.balance, 1050, "Balance should increase by 50");
+    assert.strictEqual(d1.status, 404, "Removed /api/daily endpoint must return 404");
 
-    const dDup = await reqJson(baseUrl, "/api/daily/claim", {
+    const dClaim = await reqJson(baseUrl, "/api/daily/claim", {
       method: "POST",
       headers: { Authorization: `Bearer ${tok1}` },
       body: JSON.stringify({ rewardKey: "daily_login" })
     });
-    assert.strictEqual(dDup.status, 409, "Duplicate daily claim must be rejected");
-    console.log("PASS: Daily bonus & duplicate claim prevention");
+    assert.strictEqual(dClaim.status, 404, "Removed /api/daily/claim endpoint must return 404");
+    console.log("PASS: Daily reward feature removed");
 
     // 4. Quick Play coin deduction, insufficient balance, CSPRNG audit, duplicate prevention, anti-cheat
     const qpStart = await reqJson(baseUrl, "/api/quickplay/start", {
@@ -140,7 +137,7 @@ async function run() {
       body: JSON.stringify({ entryAmount: 50 })
     });
     assert.strictEqual(qpStart.status, 200, "Quick Play start should succeed");
-    assert.strictEqual(qpStart.data.walletBalance, 1000, "Entry 50 deducted from 1050");
+    assert.strictEqual(qpStart.data.walletBalance, 950, "Entry 50 deducted from 1000");
 
     const qpDone = await reqJson(baseUrl, "/api/quickplay/complete", {
       method: "POST",
@@ -350,10 +347,22 @@ async function run() {
       headers: { "x-admin-pin": "test-admin-pin" },
       body: JSON.stringify({
         quickPlay: { winProbabilityPct: 45, payoutMultiplier: 1.8, durationSeconds: 45, targetScore: 95, maxMistakes: 2 },
-        duelArena: { platformFeePct: 10, matchmakingTimeoutSec: 45 }
+        duelArena: { platformFeePct: 10, matchmakingTimeoutSec: 45 },
+        difficulty: { speedScale: 2.5 }
       })
     });
     assert.strictEqual(cfgUpd.status, 200);
+    assert.strictEqual(cfgUpd.data.config.difficulty.speedScale, 2.5, "Admin must be able to set custom speedScale beyond 1.75");
+
+    const cfgLow = await reqJson(baseUrl, "/api/admin/config", {
+      method: "POST",
+      headers: { "x-admin-pin": "test-admin-pin" },
+      body: JSON.stringify({
+        difficulty: { speedScale: 0.4 }
+      })
+    });
+    assert.strictEqual(cfgLow.status, 200);
+    assert.strictEqual(cfgLow.data.config.difficulty.speedScale, 0.4, "Admin must be able to set custom speedScale below 0.75");
 
     const susp = await reqJson(baseUrl, `/api/admin/users/${r2.data.user.userId}/status`, {
       method: "POST",

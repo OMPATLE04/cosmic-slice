@@ -90,7 +90,6 @@ function createServerApp() {
         houseEdgePct
       },
       duelArena: settings.duelArena,
-      dailyRewards: settings.dailyRewards,
       difficulty: settings.difficulty,
       // Backward-compatible flat fields for core canvas
       durationSeconds: qp.durationSeconds,
@@ -127,10 +126,9 @@ function createServerApp() {
 
     const passwordHash = await hashPassword(password);
     const user = await db.createUser({ username, email, passwordHash, avatarColor, role: "player" });
-    const [settings, wallet, dailyRewards] = await Promise.all([
+    const [settings, wallet] = await Promise.all([
       db.getAdminSettings(),
-      db.getWallet(user.userId),
-      db.getDailyRewardsState(user.userId)
+      db.getWallet(user.userId)
     ]);
     const token = signAuthToken(user, settings.hmacSecret);
 
@@ -138,8 +136,7 @@ function createServerApp() {
       token,
       user,
       wallet,
-      badge: computeBadge(user.stats),
-      dailyRewards
+      badge: computeBadge(user.stats)
     });
   }));
 
@@ -161,10 +158,9 @@ function createServerApp() {
 
     await db.touchUserLogin(userRecord.userId);
     const { passwordHash: _omit, ...safeUser } = userRecord;
-    const [settings, wallet, dailyRewards] = await Promise.all([
+    const [settings, wallet] = await Promise.all([
       db.getAdminSettings(),
-      db.getWallet(safeUser.userId),
-      db.getDailyRewardsState(safeUser.userId)
+      db.getWallet(safeUser.userId)
     ]);
     const token = signAuthToken(safeUser, settings.hmacSecret);
 
@@ -172,8 +168,7 @@ function createServerApp() {
       token,
       user: safeUser,
       wallet,
-      badge: computeBadge(safeUser.stats),
-      dailyRewards
+      badge: computeBadge(safeUser.stats)
     });
   }));
 
@@ -182,15 +177,11 @@ function createServerApp() {
   });
 
   app.get("/api/auth/me", requireAuth, asyncHandler(async (req, res) => {
-    const [wallet, dailyRewards] = await Promise.all([
-      db.getWallet(req.user.userId),
-      db.getDailyRewardsState(req.user.userId)
-    ]);
+    const wallet = await db.getWallet(req.user.userId);
     res.json({
       user: req.user,
       wallet,
-      badge: computeBadge(req.user.stats),
-      dailyRewards
+      badge: computeBadge(req.user.stats)
     });
   }));
 
@@ -250,23 +241,6 @@ function createServerApp() {
       transactions: historyData.transactions,
       disclaimer: "Non-redeemable virtual coins only. Zero monetary value."
     });
-  }));
-
-  // Daily Rewards & Missions
-  app.get("/api/daily", requireAuth, asyncHandler(async (req, res) => {
-    const state = await db.getDailyRewardsState(req.user.userId);
-    res.json(state);
-  }));
-
-  app.post("/api/daily/claim", requireAuth, actionLimiter, asyncHandler(async (req, res) => {
-    const rewardKey = String(req.body.rewardKey || "").trim();
-    if (!rewardKey) return res.status(400).json({ error: "rewardKey is required" });
-    try {
-      const result = await db.claimDailyReward(req.user.userId, rewardKey);
-      res.json(result);
-    } catch (err) {
-      return res.status(err.statusCode || 400).json({ error: err.message });
-    }
   }));
 
   // Mode 1: Quick Play (Single Player vs System with auditable CSPRNG outcome)
@@ -467,8 +441,12 @@ function createServerApp() {
     const cur = await db.getAdminSettings();
     const qpIn = req.body.quickPlay || {};
     const daIn = req.body.duelArena || {};
-    const drIn = req.body.dailyRewards || {};
     const diffIn = req.body.difficulty || {};
+
+    const rawSpeedScale = Number(diffIn.speedScale ?? cur.difficulty.speedScale);
+    if (!Number.isFinite(rawSpeedScale) || rawSpeedScale <= 0) {
+      return res.status(400).json({ error: "Difficulty speedScale must be a positive number." });
+    }
 
     const entryOptions = parseEntryOptions(qpIn.entryOptions || req.body.entryOptions) || cur.quickPlay.entryOptions;
     const duelEntryOptions = parseEntryOptions(daIn.entryOptions || req.body.entryOptions) || cur.duelArena.entryOptions;
@@ -490,17 +468,8 @@ function createServerApp() {
         entryOptions: duelEntryOptions,
         matchmakingTimeoutSec: Math.round(clamp(Number(daIn.matchmakingTimeoutSec ?? cur.duelArena.matchmakingTimeoutSec), 15, 120))
       },
-      dailyRewards: {
-        dailyLogin: Math.round(clamp(Number(drIn.dailyLogin ?? cur.dailyRewards.dailyLogin), 5, 1000)),
-        missionPlay3: Math.round(clamp(Number(drIn.missionPlay3 ?? cur.dailyRewards.missionPlay3), 5, 1000)),
-        missionWin2: Math.round(clamp(Number(drIn.missionWin2 ?? cur.dailyRewards.missionWin2), 5, 1000)),
-        streakBonusPerDay: Math.round(clamp(Number(drIn.streakBonusPerDay ?? cur.dailyRewards.streakBonusPerDay), 0, 200)),
-        achFirstWin: Math.round(clamp(Number(drIn.achFirstWin ?? cur.dailyRewards.achFirstWin), 10, 2000)),
-        achScore80: Math.round(clamp(Number(drIn.achScore80 ?? cur.dailyRewards.achScore80), 10, 2000)),
-        achStreak3: Math.round(clamp(Number(drIn.achStreak3 ?? cur.dailyRewards.achStreak3), 10, 2000))
-      },
       difficulty: {
-        speedScale: Math.round(clamp(Number(diffIn.speedScale ?? cur.difficulty.speedScale), 0.75, 1.75) * 100) / 100,
+        speedScale: Math.round(rawSpeedScale * 1000) / 1000,
         skullChanceBoost: Math.round(clamp(Number(diffIn.skullChanceBoost ?? cur.difficulty.skullChanceBoost), 0, 0.25) * 100) / 100
       }
     };

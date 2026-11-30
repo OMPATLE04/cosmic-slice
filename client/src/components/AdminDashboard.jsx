@@ -16,16 +16,12 @@ export default function AdminDashboard({ onBackToGame }) {
   const [duelFeePct, setDuelFeePct] = useState(10);
   const [duelTimeout, setDuelTimeout] = useState(45);
   const [entryOptionsText, setEntryOptionsText] = useState("10, 20, 50, 100, 200, 500");
-  const [drLogin, setDrLogin] = useState(50);
-  const [drPlay3, setDrPlay3] = useState(30);
-  const [drWin2, setDrWin2] = useState(50);
   const [diffSpeed, setDiffSpeed] = useState(1.0);
 
   function syncFormFromState(res) {
     const cfg = res.config || {};
     const qp = cfg.quickPlay || {};
     const da = cfg.duelArena || {};
-    const dr = cfg.dailyRewards || {};
     const diff = cfg.difficulty || {};
 
     setQpWinProb(qp.winProbabilityPct ?? 45);
@@ -36,9 +32,6 @@ export default function AdminDashboard({ onBackToGame }) {
     setDuelFeePct(da.platformFeePct ?? 10);
     setDuelTimeout(da.matchmakingTimeoutSec ?? 45);
     setEntryOptionsText((qp.entryOptions || [10, 20, 50, 100, 200, 500]).join(", "));
-    setDrLogin(dr.dailyLogin ?? 50);
-    setDrPlay3(dr.missionPlay3 ?? 30);
-    setDrWin2(dr.missionWin2 ?? 50);
     setDiffSpeed(diff.speedScale ?? 1.0);
   }
 
@@ -86,11 +79,6 @@ export default function AdminDashboard({ onBackToGame }) {
             targetScore: Number(qpTarget),
             maxMistakes: Number(qpMistakes),
             entryOptions: parsedEntries
-          },
-          dailyRewards: {
-            dailyLogin: Number(drLogin),
-            missionPlay3: Number(drPlay3),
-            missionWin2: Number(drWin2)
           },
           difficulty: {
             speedScale: Number(diffSpeed)
@@ -332,47 +320,13 @@ export default function AdminDashboard({ onBackToGame }) {
                     />
                   </div>
 
-                  <h3 className="admin-group-title">Daily Rewards &amp; Difficulty</h3>
+                  <h3 className="admin-group-title">Difficulty</h3>
                   <div className="admin-field">
-                    <label>Daily Login Coins</label>
+                    <label>Difficulty Speed Scale (Custom)</label>
                     <input
                       type="number"
-                      min={5}
-                      max={1000}
-                      value={drLogin}
-                      onChange={(e) => setDrLogin(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="admin-field">
-                    <label>Play 3 Matches Mission Coins</label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={1000}
-                      value={drPlay3}
-                      onChange={(e) => setDrPlay3(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="admin-field">
-                    <label>Win 2 Matches Mission Coins</label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={1000}
-                      value={drWin2}
-                      onChange={(e) => setDrWin2(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="admin-field">
-                    <label>Difficulty Speed Scale (0.75–1.75)</label>
-                    <input
-                      type="number"
-                      min={0.75}
-                      max={1.75}
-                      step={0.05}
+                      min={0.01}
+                      step="any"
                       value={diffSpeed}
                       onChange={(e) => setDiffSpeed(e.target.value)}
                       required

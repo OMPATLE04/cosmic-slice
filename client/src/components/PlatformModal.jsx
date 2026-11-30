@@ -10,7 +10,6 @@ const VIEW_TITLES = {
   quickplay: "Mode 1: Quick Play",
   duel: "Mode 2: Duel Arena",
   wallet: "Wallet",
-  daily: "Daily Rewards & Missions",
   leaderboard: "Nakshatra Leaderboard",
   history: "Match History",
   profile: "Profile & Settings"
@@ -61,8 +60,6 @@ export default function PlatformModal({
   const [qpBusy, setQpBusy] = useState(false);
 
   const [walletData, setWalletData] = useState(null);
-  const [dailyData, setDailyData] = useState(null);
-  const [dailyStatus, setDailyStatus] = useState("");
   const [lbPeriod, setLbPeriod] = useState("all");
   const [lbLimit, setLbLimit] = useState(10);
   const [lbEntries, setLbEntries] = useState(null);
@@ -79,7 +76,6 @@ export default function PlatformModal({
     if (!open) return;
     setAuthStatus("");
     setQpStatus("");
-    setDailyStatus("");
     setProfileStatus("");
 
     if (activeTab === "wallet" && authToken) {
@@ -90,11 +86,6 @@ export default function PlatformModal({
           if (d.wallet) onWalletChange(d.wallet);
         })
         .catch((err) => setWalletData({ error: err.message }));
-    } else if (activeTab === "daily" && authToken) {
-      setDailyData(null);
-      apiRequest("/api/daily", {}, authToken)
-        .then(setDailyData)
-        .catch((err) => setDailyData({ error: err.message }));
     } else if (activeTab === "history" && authToken) {
       setHistoryData(null);
       apiRequest("/api/history", {}, authToken)
@@ -167,23 +158,6 @@ export default function PlatformModal({
       setQpStatus(err.message);
     } finally {
       setQpBusy(false);
-    }
-  }
-
-  async function handleClaimDaily(key) {
-    setDailyStatus("Claiming...");
-    try {
-      const res = await apiRequest(
-        "/api/daily/claim",
-        { method: "POST", body: JSON.stringify({ rewardKey: key }) },
-        authToken
-      );
-      onWalletChange(res.wallet);
-      setDailyData(res.state);
-      setDailyStatus(`Claimed +₹${res.claimedItem.amount} to your wallet!`);
-      sharedAudio.playStarBonus();
-    } catch (err) {
-      setDailyStatus(err.message);
     }
   }
 
@@ -666,62 +640,6 @@ export default function PlatformModal({
                 })}
               </div>
             </div>
-          </div>
-        )}
-
-        {/* Daily Rewards View */}
-        {activeTab === "daily" && currentUser && (
-          <div className="hub-view">
-            {dailyData && !dailyData.error && (
-              <div className="profile-banner">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <div>
-                    <strong>Consecutive Login Streak: {Number(dailyData.streakDays || 0)} Day(s)</strong>
-                    <small style={{ display: "block", color: "#9ec5e8" }}>
-                      Today: {Number(dailyData.dailyProgress?.matchesPlayed || 0)} matches •{" "}
-                      {Number(dailyData.dailyProgress?.wins || 0)} wins
-                    </small>
-                  </div>
-                  <strong style={{ color: "#fde047" }}>₹{Number(currentWallet.balance || 0).toLocaleString()}</strong>
-                </div>
-              </div>
-            )}
-
-            <div className="list-stack">
-              {!dailyData && <div className="list-row">Loading daily rewards...</div>}
-              {dailyData?.error && <div className="list-row">{dailyData.error}</div>}
-              {dailyData?.rewards?.map((r) => (
-                <div className="list-row" key={r.key}>
-                  <div>
-                    <strong>
-                      {r.title} (+₹{r.amount})
-                    </strong>
-                    <small>
-                      {r.description} • Progress: {r.progress}/{r.target}
-                    </small>
-                  </div>
-                  {r.claimed ? (
-                    <span className="mini-btn" style={{ opacity: 0.6, cursor: "default" }}>
-                      Claimed
-                    </span>
-                  ) : r.eligible ? (
-                    <button
-                      className="mini-btn"
-                      style={{ background: "linear-gradient(135deg,#0ea5e9,#f59e0b)", color: "#fff" }}
-                      type="button"
-                      onClick={() => handleClaimDaily(r.key)}
-                    >
-                      Claim +₹{r.amount}
-                    </button>
-                  ) : (
-                    <span className="mini-btn" style={{ opacity: 0.55, cursor: "default" }}>
-                      {r.progress}/{r.target}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-            <p className="form-status">{dailyStatus}</p>
           </div>
         )}
 
