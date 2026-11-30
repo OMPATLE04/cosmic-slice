@@ -544,8 +544,11 @@ function createServerApp() {
       etag: false,
       lastModified: false,
       maxAge: 0,
-      setHeaders: (res) => {
+      setHeaders: (res, filePath) => {
         res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+        if (filePath.endsWith(".mpeg")) {
+          res.setHeader("Content-Type", "audio/mpeg");
+        }
       }
     })
   );
