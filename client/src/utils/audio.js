@@ -1,28 +1,16 @@
 /* Custom game audio player for Nakshatra Cut */
-const AUDIO_TRACKS = {
+const CLIP_URLS = {
   slice: "/audio/slice_ayye.mpeg",
-  gameOver: "/audio/faaaa.mpeg"
+  gameOver: "/audio/FAAA_2.mpeg"
 };
-
-function createTrackState(url) {
-  return {
-    url,
-    buffer: null,
-    loadingPromise: null,
-    fallbackAudio: null,
-    activeSource: null,
-    activeElement: null
-  };
-}
 
 export class CosmicAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.tracks = {
-      slice: createTrackState(AUDIO_TRACKS.slice),
-      gameOver: createTrackState(AUDIO_TRACKS.gameOver)
-    };
+    this.buffers = {};
+    this.loading = {};
+    this.fallbacks = {};
   }
 
   ensureContext() {
@@ -36,71 +24,45 @@ export class CosmicAudio {
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
-    this.preloadTrack("slice");
-    this.preloadTrack("gameOver");
+    Object.keys(CLIP_URLS).forEach((key) => this._preloadClip(key));
     return this.ctx;
   }
 
-  preloadTrack(key) {
-    const track = this.tracks[key];
-    if (!track || track.buffer || track.loadingPromise) return;
-    if (!track.fallbackAudio && typeof Audio !== "undefined") {
-      track.fallbackAudio = new Audio(track.url);
-      track.fallbackAudio.preload = "auto";
+  _preloadClip(key) {
+    const url = CLIP_URLS[key];
+    if (!url || this.buffers[key] || this.loading[key]) return;
+    if (!this.fallbacks[key] && typeof Audio !== "undefined") {
+      const el = new Audio(url);
+      el.preload = "auto";
+      this.fallbacks[key] = el;
     }
     if (!this.ctx) return;
 
-    track.loadingPromise = fetch(track.url)
+    this.loading[key] = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`Failed to load ${key} audio`);
         return res.arrayBuffer();
       })
       .then((buf) => this.ctx.decodeAudioData(buf))
       .then((decoded) => {
-        track.buffer = decoded;
+        this.buffers[key] = decoded;
       })
       .catch(() => {})
       .finally(() => {
-        track.loadingPromise = null;
+        delete this.loading[key];
       });
   }
 
-  stopTrack(key) {
-    const track = this.tracks[key];
-    if (!track) return;
-    if (track.activeSource) {
-      try {
-        track.activeSource.stop(0);
-      } catch (_) {}
-      track.activeSource = null;
-    }
-    if (track.activeElement) {
-      try {
-        track.activeElement.pause();
-        track.activeElement.currentTime = 0;
-      } catch (_) {}
-      track.activeElement = null;
-    }
-  }
-
-  playTrack(key, { exclusive = false } = {}) {
+  _playClip(key) {
     if (this.muted) return;
-    const track = this.tracks[key];
-    if (!track) return;
-    if (exclusive) this.stopTrack(key);
-
+    const url = CLIP_URLS[key];
+    if (!url) return;
     const ctx = this.ensureContext();
-    if (ctx && track.buffer) {
+    if (ctx && this.buffers[key]) {
       try {
         const src = ctx.createBufferSource();
-        src.buffer = track.buffer;
+        src.buffer = this.buffers[key];
         src.connect(ctx.destination);
-        if (exclusive) {
-          track.activeSource = src;
-          src.onended = () => {
-            if (track.activeSource === src) track.activeSource = null;
-          };
-        }
         src.start(0);
         return;
       } catch (_) {}
@@ -108,13 +70,7 @@ export class CosmicAudio {
 
     if (typeof Audio !== "undefined") {
       try {
-        const el = track.fallbackAudio ? track.fallbackAudio.cloneNode() : new Audio(track.url);
-        if (exclusive) {
-          track.activeElement = el;
-          el.onended = () => {
-            if (track.activeElement === el) track.activeElement = null;
-          };
-        }
+        const el = this.fallbacks[key] ? this.fallbacks[key].cloneNode() : new Audio(url);
         el.play().catch(() => {});
       } catch (_) {}
     }
@@ -122,9 +78,6 @@ export class CosmicAudio {
 
   setMuted(muted) {
     this.muted = Boolean(muted);
-    if (this.muted) {
-      this.stopGameOver();
-    }
   }
 
   isMuted() {
@@ -132,27 +85,18 @@ export class CosmicAudio {
   }
 
   playSlice() {
-    this.playTrack("slice");
+    this._playClip("slice");
   }
 
   playGameOver() {
-    this.playTrack("gameOver", { exclusive: true });
+    this._playClip("gameOver");
   }
 
-  stopGameOver() {
-    this.stopTrack("gameOver");
-  }
-
-  playExplosion(isSkull) {
-    if (isSkull) {
-      this.playGameOver();
-    }
-  }
-
-  // Remaining legacy sound hooks intentionally silenced
+  // Legacy sound hooks intentionally silenced (all existing game audio removed)
   playWhoosh() {}
   playStarBonus() {}
   playStartBurst() {}
+  playExplosion() {}
   playClick() {}
 }
 
