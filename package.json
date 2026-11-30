@@ -7,23 +7,25 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "dev:client": "npm --prefix client run dev",
-    "build": "npm --prefix client install --include=dev && npm --prefix client run build",
-    "postinstall": "npm --prefix client install --include=dev && npm --prefix client run build",
+    "dev:client": "node ./node_modules/vite/bin/vite.js client",
+    "build": "node ./node_modules/vite/bin/vite.js build client",
+    "postinstall": "node ./node_modules/vite/bin/vite.js build client",
     "test": "node tests/run-tests.js"
   },
   "engines": {
     "node": ">=18.0.0"
   },
   "dependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
     "bcryptjs": "^2.4.3",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^6.15.0",
-    "socket.io": "^4.8.1"
-  },
-  "devDependencies": {
-    "socket.io-client": "^4.8.4"
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1",
+    "vite": "^6.0.0"
   }
 }

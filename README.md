@@ -65,6 +65,6 @@ npm test
 ```
 
 ### 5. Production Deployment (Render / Railway)
-1. Push `cosmic-slice/` to GitHub (`.env`, `node_modules/`, `client/node_modules/`, and `dist/` are ignored via `.gitignore`).
-2. Create a Node Web Service (`Build Command: npm install && npm run build`, `Start Command: npm start`; `postinstall` also builds `client/` automatically).
+1. Push `cosmic-slice/` to GitHub (`.env`, `node_modules/`, and `dist/` are ignored via `.gitignore`).
+2. Create a Node Web Service (`Build Command: npm install`, `Start Command: npm start`; `postinstall` automatically builds the React bundle into `dist/`).
 3. Set `MONGODB_URI`, `MONGODB_DB`, and `COSMIC_ADMIN_PIN` in the host's Environment Variables (do not override `PORT`).
